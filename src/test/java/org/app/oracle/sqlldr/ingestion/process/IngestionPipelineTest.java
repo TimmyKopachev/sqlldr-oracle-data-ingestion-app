@@ -8,24 +8,20 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 class IngestionPipelineTest {
 
     private static final Path SAMPLE = Path.of("data/upstream/feeds/20261218_CASH.csv");
-    private final SqlLoader loader = mock(SqlLoader.class);
 
     @Test
     void stopsAtFirstTrailer(@TempDir Path directory) throws Exception {
         String batch = Files.readString(SAMPLE);
         Path feed = Files.writeString(directory.resolve(SAMPLE.getFileName()), batch + batch);
 
-        new IngestionPipeline(new IngestUpstreamRequest(feed), loader).execute();
-
-        verify(loader).load(feed, 6);
+        var pipeline = new IngestionPipeline(new IngestUpstreamRequest(feed));
+        assertEquals(6, pipeline.countDetailRows());
     }
 
     @Test
@@ -33,9 +29,8 @@ class IngestionPipelineTest {
         String batch = Files.readString(SAMPLE);
         Path feed = Files.writeString(directory.resolve(SAMPLE.getFileName()),
                 batch.substring(0, batch.lastIndexOf("END")));
-        var pipeline = new IngestionPipeline(new IngestUpstreamRequest(feed), loader);
+        var pipeline = new IngestionPipeline(new IngestUpstreamRequest(feed));
 
-        assertThrows(IllegalArgumentException.class, pipeline::execute);
-        verifyNoInteractions(loader);
+        assertThrows(IllegalArgumentException.class, pipeline::countDetailRows);
     }
 }

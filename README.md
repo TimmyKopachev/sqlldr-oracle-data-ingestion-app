@@ -43,10 +43,47 @@ individual records. LOAD sets the boundary so later batches cannot be loaded.
 Serial direct path requires exclusive write access. READSIZE and STREAMSIZE
 are 1 MiB each and COLUMNARRAYROWS is 5000. These are demo settings.
 
-Inspect target/sqlldr/cash-*/ for console.log, cash.log and any bad or discard
-files. Warnings and errors fail startup. The client timeout is five minutes.
-A failed load can persist rows independently of Spring. Check rows and index
-status before retrying.
+## Java invocation
+
+`IngestUpstreamRequest` extracts and validates the filename, type and date
+once in its constructor. The pipeline reads the feed to find the batch size.
+`IngestionDataFlowHandler` resolves `CASH.ctl` from the saved type. Its private
+`SqlLoader` class starts a new process with separate arguments for the user,
+control file, feed, row limit and diagnostic files.
+
+Configure the executable, directories and timeout under `ingestion` in
+`application.yml`. Optional `args` entries become additional command arguments.
+The supported keys are `SILENT`, `ERRORS`, `ROWS`, `READSIZE`, `STREAMSIZE`
+and `COLUMNARRAYROWS`. For example, this setting adds `SILENT=HEADER`.
+
+```yaml
+ingestion:
+  args:
+    SILENT: HEADER
+```
+
+## Checking the result
+
+`UpstreamFeedService.ingest(...)` returns a `SqlLoaderResult` with the raw
+exit code, status and diagnostics directory. The demo runner accepts only
+`isSuccessful() == true`. The [Oracle exit code reference](https://docs.oracle.com/en/database/oracle/oracle-database/19/sutil/oracle-sql-loader-commands.html)
+describes the following outcomes.
+
+| Code | Java status | Meaning |
+| --- | --- | --- |
+| 0 | SUCCESS | All rows loaded |
+| 1 | FAILURE | Invalid command, syntax or unrecoverable Oracle error |
+| 2 | WARNING | Rows rejected or discarded, or load discontinued |
+| 3 on Unix/Linux, 4 on Windows | FATAL | Operating system error |
+| Other, including -1 | UNKNOWN | Unrecognized process result |
+
+Launch errors, timeouts and interruptions throw exceptions without inventing
+an exit code. The default timeout is five minutes. Inspect `target/sqlldr/cash-*/`
+for `console.log`, `cash.log` and any bad or discard files. A failed load can
+persist rows independently of Spring. Check rows and index status before retrying.
+
+Run `mvn test` without an Oracle database. The process tests use a temporary
+shell script on Linux and macOS.
 
 ## Verify in Oracle
 
