@@ -1,0 +1,3 @@
+services:
+  oracle-database-container:
+    image: oraclelinux
