@@ -22,4 +22,13 @@
                        columnNames="as_of_date,account_id,currency_code"/>
     </changeSet>
 
+    <changeSet id="cash-balance-account-details-2" author="dzmitry.kapachou">
+        <addColumn tableName="cash_balance">
+            <column name="full_name" type="VARCHAR2(150 CHAR)"/>
+            <column name="bank_name" type="VARCHAR2(100 CHAR)"/>
+            <column name="branch_code" type="VARCHAR2(12)"/>
+            <column name="account_type" type="VARCHAR2(20)"/>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

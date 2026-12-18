@@ -24,7 +24,7 @@ public class DemoApplicationRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws Exception {
-        String sourceFile = "";
+        String sourceFile = "data/upstream/feeds/20261218_CASH.csv";
 
         upstreamFeedService.ingest(sourceFile);
     }

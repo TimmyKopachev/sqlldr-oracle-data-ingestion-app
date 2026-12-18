@@ -1,29 +1,19 @@
 package org.app.oracle.sqlldr.ingestion.data;
 
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
-import lombok.Data;
+public record IngestUpstreamRequest(Path sourceFile) {
 
-import java.util.Objects;
-
-@Data
-public class IngestUpstreamRequest {
-    // file source: /data/upstream/feeds/20261218_CASH.csv
-    private String sourceFile;
-
-    private String fileName;
-    private String type;
-    private String asOfDate;
-
-    public IngestUpstreamRequest(String sourceFile) {
-        Objects.requireNonNull(sourceFile);
-        this.sourceFile = sourceFile;
-
-        initializeDataBySourceFile(sourceFile);
+    public IngestUpstreamRequest {
+        if (!sourceFile.getFileName().toString().matches("[0-9]{8}_CASH[.]csv")) {
+            throw new IllegalArgumentException("Expected yyyyMMdd_CASH.csv");
+        }
     }
 
-    private void initializeDataBySourceFile(String sourceFile) {
-        this.fileName = null; //
-        this.type = null;
-        this.asOfDate = null;
+    public LocalDate asOfDate() {
+        return LocalDate.parse(sourceFile.getFileName().toString().substring(0, 8),
+                DateTimeFormatter.BASIC_ISO_DATE);
     }
 }

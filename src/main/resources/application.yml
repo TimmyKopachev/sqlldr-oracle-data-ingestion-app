@@ -5,3 +5,6 @@ spring:
     password: ${ORACLE_PASSWORD}
   liquibase:
     change-log: classpath:/db-changelog/changelog-dev.xml
+
+ingestion:
+  sqlldr: ${SQLLDR_EXECUTABLE:sqlldr}
