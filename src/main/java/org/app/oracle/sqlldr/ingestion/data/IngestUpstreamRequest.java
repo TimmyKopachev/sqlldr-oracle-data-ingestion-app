@@ -1,29 +1,49 @@
 package org.app.oracle.sqlldr.ingestion.data;
 
-
-import lombok.Data;
-
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
-@Data
-public class IngestUpstreamRequest {
-    // file source: /data/upstream/feeds/20261218_CASH.csv
-    private String sourceFile;
+public final class IngestUpstreamRequest {
 
-    private String fileName;
-    private String type;
-    private String asOfDate;
+    private static final Pattern FILE_NAME = Pattern.compile("([0-9]{8})_(CASH)[.]csv");
 
-    public IngestUpstreamRequest(String sourceFile) {
-        Objects.requireNonNull(sourceFile);
-        this.sourceFile = sourceFile;
+    private final Path sourceFile;
+    private final String fileName;
+    private final String type;
+    private final LocalDate asOfDate;
 
-        initializeDataBySourceFile(sourceFile);
+    public IngestUpstreamRequest(Path sourceFile) {
+        this.sourceFile = Objects.requireNonNull(sourceFile, "sourceFile");
+        this.fileName = Objects.toString(sourceFile.getFileName(), "");
+        var matcher = FILE_NAME.matcher(fileName);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Expected yyyyMMdd_CASH.csv, got " + sourceFile);
+        }
+        this.type = matcher.group(2);
+        try {
+            this.asOfDate = LocalDate.parse(matcher.group(1), DateTimeFormatter.BASIC_ISO_DATE);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Invalid as-of date in " + fileName, e);
+        }
     }
 
-    private void initializeDataBySourceFile(String sourceFile) {
-        this.fileName = null; //
-        this.type = null;
-        this.asOfDate = null;
+    public Path sourceFile() {
+        return sourceFile;
+    }
+
+    public String fileName() {
+        return fileName;
+    }
+
+    public String type() {
+        return type;
+    }
+
+    public LocalDate asOfDate() {
+        return asOfDate;
     }
 }

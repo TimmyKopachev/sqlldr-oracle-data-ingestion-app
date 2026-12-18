@@ -1,24 +1,23 @@
 package org.app.oracle.sqlldr.ingestion.service;
 
-import lombok.AllArgsConstructor;
 import org.app.oracle.sqlldr.ingestion.data.IngestUpstreamRequest;
+import org.app.oracle.sqlldr.ingestion.data.SqlLoaderResult;
 import org.app.oracle.sqlldr.ingestion.process.IngestionPipeline;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Path;
+
 @Service
-@AllArgsConstructor
 public class UpstreamFeedService {
 
-    final IngestionDataFlowHandler ingestionHandler;
+    private final IngestionDataFlowHandler ingestionHandler;
 
-
-    public void ingest(String sourceFile) {
-        var upstreamRequest = new IngestUpstreamRequest(sourceFile);
-
-        var ingestPipeline = new IngestionPipeline(upstreamRequest);
-
-        ingestionHandler.handlePipelineProcess(ingestPipeline);
-
+    public UpstreamFeedService(IngestionDataFlowHandler ingestionHandler) {
+        this.ingestionHandler = ingestionHandler;
     }
 
+    public SqlLoaderResult ingest(String sourceFile) {
+        var request = new IngestUpstreamRequest(Path.of(sourceFile));
+        return ingestionHandler.handlePipelineProcess(new IngestionPipeline(request));
+    }
 }

@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${ORACLE_JDBC_URL:jdbc:oracle:thin:@//localhost:1521/FREEPDB1}
+    username: ${ORACLE_USERNAME}
+    password: ${ORACLE_PASSWORD}
+  liquibase:
+    change-log: classpath:/db-changelog/changelog-dev.xml
+
+ingestion:
+  sqlldr: ${SQLLDR_EXECUTABLE:sqlldr}
+  control-directory: data/upstream/control
+  output-directory: target/sqlldr
+  timeout: 5m
