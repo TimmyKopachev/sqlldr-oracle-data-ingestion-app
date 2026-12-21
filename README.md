@@ -12,6 +12,10 @@ lowercase feed type. The control files live in `data/upstream/oracle-ctl-scripts
 | `20261221_assets.csv` | `ASSETS.ctl` | `ASSETS` |
 | `20261221_holdings.csv` | `HOLDINGS.ctl` | `HOLDINGS` |
 
+The route sets `fileName`, `type` and `date` headers. Camel binds them to
+`UpstreamFeedService.ingest` as two strings and a `LocalDate`. The service
+selects the loader by type and uses the date to check for matching assets.
+
 For the same date, assets run first. A pending or failed assets file blocks
 holdings. Standalone holdings can reference assets already in Oracle.
 

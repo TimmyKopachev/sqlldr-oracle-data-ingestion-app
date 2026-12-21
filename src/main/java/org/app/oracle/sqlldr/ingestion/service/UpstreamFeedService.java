@@ -1,5 +1,6 @@
 package org.app.oracle.sqlldr.ingestion.service;
 
+import org.apache.camel.Header;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,38 +24,48 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.Consumer;
-import java.util.regex.Pattern;
+import java.util.function.BiConsumer;
 
 @Service
 public class UpstreamFeedService {
 
-    // Camel's file include filter is case-insensitive by default.
-    public static final Pattern FEED_NAME = Pattern.compile("(?-i)([0-9]{8})_(assets|holdings)[.]csv");
+    public static final String FILE_NAME = "fileName";
+    public static final String TYPE = "type";
+    public static final String DATE = "date";
 
     private static final Logger log = LoggerFactory.getLogger(UpstreamFeedService.class);
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("oracle-sqlldr-pool-processor").daemon(true).factory());
     private final IngestionDataFlowHandler handler;
+    private final Path feeds;
     private final Duration timeout;
-    private final Map<String, Consumer<Path>> loaders;
+    private final Map<String, BiConsumer<Path, LocalDate>> loaders;
 
     public UpstreamFeedService(IngestionDataFlowHandler handler,
+                               @Value("${ingestion.feed-directory}") Path feeds,
                                @Value("${ingestion.oracle-ctl-directory}") Path controls,
                                @Value("${ingestion.timeout}") Duration timeout) {
         this.handler = handler;
+        this.feeds = feeds;
         this.timeout = timeout;
         this.loaders = Map.of(
-                "assets", file -> load(file, controls.resolve("ASSETS.ctl")),
-                "holdings", file -> {
-                    requireAssetsReady(file);
+                "assets", (file, date) -> load(file, controls.resolve("ASSETS.ctl")),
+                "holdings", (file, date) -> {
+                    requireAssetsReady(date);
                     load(file, controls.resolve("HOLDINGS.ctl"));
                 });
     }
 
-    public void ingest(Path sourceFile) {
+    public void ingest(@Header(FILE_NAME) String fileName,
+                       @Header(TYPE) String type,
+                       @Header(DATE) LocalDate date) {
+        var loader = loaders.get(type);
+        if (loader == null) {
+            throw new IllegalArgumentException("Unsupported feed type: " + type);
+        }
+        Path sourceFile = feeds.resolve(fileName);
         // FutureTask can interrupt waitFor(). The outer future completes only after process cleanup.
-        var load = new FutureTask<Void>(() -> dispatch(sourceFile), null);
+        var load = new FutureTask<Void>(() -> loader.accept(sourceFile, date), null);
         var finished = CompletableFuture.runAsync(load, worker);
         try {
             finished.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
@@ -74,15 +85,6 @@ public class UpstreamFeedService {
         }
     }
 
-    private void dispatch(Path sourceFile) {
-        var name = FEED_NAME.matcher(sourceFile.getFileName().toString());
-        if (!name.matches()) {
-            throw new IllegalArgumentException("Invalid feed filename: " + sourceFile);
-        }
-        LocalDate.parse(name.group(1), DateTimeFormatter.BASIC_ISO_DATE);
-        loaders.get(name.group(2)).accept(sourceFile);
-    }
-
     private void load(Path sourceFile, Path controlFile) {
         var result = handler.ingest(sourceFile, controlFile);
         if (result.getLeft() != 0) {
@@ -90,11 +92,10 @@ public class UpstreamFeedService {
         }
     }
 
-    private void requireAssetsReady(Path holdings) {
-        String assets = holdings.getFileName().toString().replace("_holdings.csv", "_assets.csv");
-        if (Files.exists(holdings.resolveSibling(assets))
-                || Files.exists(holdings.resolveSibling(".failed").resolve(assets))) {
-            throw new IllegalStateException("Assets have not loaded for " + holdings);
+    private void requireAssetsReady(LocalDate date) {
+        String assets = date.format(DateTimeFormatter.BASIC_ISO_DATE) + "_assets.csv";
+        if (Files.exists(feeds.resolve(assets)) || Files.exists(feeds.resolve(".failed").resolve(assets))) {
+            throw new IllegalStateException("Assets have not loaded for " + date);
         }
     }
 
