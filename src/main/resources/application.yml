@@ -6,5 +6,12 @@ spring:
   liquibase:
     change-log: classpath:/db-changelog/changelog-dev.xml
 
+camel:
+  springboot:
+    main-run-controller: true
+
 ingestion:
   sqlldr: ${SQLLDR_EXECUTABLE:sqlldr}
+  feed-directory: ${FEED_DIRECTORY:data/upstream/feeds}
+  control-directory: ${CONTROL_DIRECTORY:data/upstream/control}
+  poll-ms: 60000

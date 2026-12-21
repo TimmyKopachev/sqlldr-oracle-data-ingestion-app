@@ -1,32 +1,52 @@
 package org.app.oracle.sqlldr.ingestion.service;
 
 import org.app.oracle.sqlldr.ingestion.data.SqlLoaderResult;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Service
 public class UpstreamFeedService {
 
-    private static final Path FEEDS = Path.of("data/upstream/feeds");
-    private static final Path CONTROLS = Path.of("data/upstream/control");
-
     private final IngestionDataFlowHandler handler;
+    private final Path controls;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().name("sqlldr").daemon(true).factory());
 
-    public UpstreamFeedService(IngestionDataFlowHandler handler) {
+    public UpstreamFeedService(IngestionDataFlowHandler handler, @Value("${ingestion.control-directory}") Path controls) {
         this.handler = handler;
+        this.controls = controls;
     }
 
-    public CompletableFuture<List<SqlLoaderResult>> ingest() {
-        return CompletableFuture.supplyAsync(() -> {
-            var assets = handler.ingest(FEEDS.resolve("20261218_ASSETS.csv"), CONTROLS.resolve("ASSETS.ctl"));
-            if (assets.exitCode() != 0) {
-                return List.of(assets);
+    public SqlLoaderResult ingest(Path sourceFile) {
+        String name = sourceFile.getFileName().toString();
+        int start = name.lastIndexOf('_') + 1;
+        String type = name.substring(start, name.lastIndexOf('.')).toUpperCase(Locale.ROOT);
+        if (type.equals("HOLDINGS")) {
+            String assets = name.substring(0, start) + "ASSETS.csv";
+            if (Files.exists(sourceFile.resolveSibling(assets))
+                    || Files.exists(sourceFile.resolveSibling(".failed").resolve(assets))) {
+                throw new IllegalStateException("Assets have not loaded for " + sourceFile);
             }
-            var holdings = handler.ingest(FEEDS.resolve("20261218_HOLDINGS.csv"), CONTROLS.resolve("HOLDINGS.ctl"));
-            return List.of(assets, holdings);
-        }, Thread::startVirtualThread);
+        }
+        Path controlFile = controls.resolve(type + ".ctl");
+        return CompletableFuture.supplyAsync(() -> handler.ingest(sourceFile, controlFile), worker).join();
+    }
+
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @EventListener(ContextClosedEvent.class)
+    public void stop() {
+        worker.shutdownNow();
+        worker.close();
     }
 }

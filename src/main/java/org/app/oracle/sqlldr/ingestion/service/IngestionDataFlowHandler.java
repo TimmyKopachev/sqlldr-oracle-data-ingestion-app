@@ -10,19 +10,25 @@ import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 
 @Component
 public class IngestionDataFlowHandler {
 
-    private final SqlLoader sqlLoader;
+    private final String executable;
+    private final String userId;
+    private final String password;
 
     public IngestionDataFlowHandler(@Value("${ingestion.sqlldr}") String executable, DataSourceProperties database) {
-        this.sqlLoader = new SqlLoader(executable, database);
+        this.executable = executable;
+        this.userId = database.getUsername() + "@" + database.getUrl().replace("jdbc:oracle:thin:@", "");
+        this.password = database.getPassword();
     }
 
     public SqlLoaderResult ingest(Path sourceFile, Path controlFile) {
+        var loader = new SqlLoader(executable, userId, controlFile, sourceFile);
         try {
-            return new SqlLoaderResult(sqlLoader.execute(sourceFile, controlFile), sourceFile);
+            return new SqlLoaderResult(loader.execute(password), sourceFile);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {
@@ -31,27 +37,23 @@ public class IngestionDataFlowHandler {
         }
     }
 
-    private static final class SqlLoader {
+    private record SqlLoader(String executable, String userId, Path controlFile, Path sourceFile) {
 
-        private final String executable;
-        private final String userId;
-        private final String password;
-
-        private SqlLoader(String executable, DataSourceProperties database) {
-            this.executable = executable;
-            this.userId = database.getUsername() + "@" + database.getUrl().replace("jdbc:oracle:thin:@", "");
-            this.password = database.getPassword();
+        private List<String> command() {
+            return List.of(executable,
+                    "userid=" + userId,
+                    "control=" + controlFile,
+                    "data=" + sourceFile);
         }
 
-        private int execute(Path sourceFile, Path controlFile) throws IOException, InterruptedException {
-            var command = new ProcessBuilder(executable, "userid=" + userId,
-                    "control=" + controlFile, "data=" + sourceFile);
-            command.environment().remove("ORACLE_PASSWORD");
-            command.environment().remove("SPRING_DATASOURCE_PASSWORD");
-            command.environment().put("NLS_LANG", "AMERICAN_AMERICA.AL32UTF8");
-            command.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+        private int execute(String password) throws IOException, InterruptedException {
+            var builder = new ProcessBuilder(command());
+            builder.environment().remove("ORACLE_PASSWORD");
+            builder.environment().remove("SPRING_DATASOURCE_PASSWORD");
+            builder.environment().put("NLS_LANG", "AMERICAN_AMERICA.AL32UTF8");
+            builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
 
-            var process = command.start();
+            var process = builder.start();
             try {
                 try (var input = new PrintWriter(process.getOutputStream(), true, StandardCharsets.UTF_8)) {
                     input.println(password);
@@ -59,7 +61,7 @@ public class IngestionDataFlowHandler {
                 return process.waitFor();
             } finally {
                 if (process.isAlive()) {
-                    process.destroyForcibly();
+                    process.destroyForcibly().waitFor();
                 }
             }
         }

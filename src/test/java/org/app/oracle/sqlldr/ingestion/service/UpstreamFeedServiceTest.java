@@ -1,43 +1,79 @@
 package org.app.oracle.sqlldr.ingestion.service;
 
+import org.apache.camel.impl.DefaultCamelContext;
 import org.app.oracle.sqlldr.ingestion.data.SqlLoaderResult;
+import org.app.oracle.sqlldr.ingestion.route.UpstreamFeedRoute;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.Properties;
+import java.util.concurrent.TimeUnit;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class UpstreamFeedServiceTest {
 
-    private static final Path ASSETS = Path.of("data/upstream/feeds/20261218_ASSETS.csv");
-    private static final Path HOLDINGS = Path.of("data/upstream/feeds/20261218_HOLDINGS.csv");
-    private static final Path CONTROLS = Path.of("data/upstream/control");
+    @TempDir
+    Path inbox;
 
+    private final Path controls = Path.of("controls");
     private final IngestionDataFlowHandler handler = mock(IngestionDataFlowHandler.class);
-    private final UpstreamFeedService service = new UpstreamFeedService(handler);
 
     @Test
-    void returnsBothResultsInFeedOrder() {
-        var assets = new SqlLoaderResult(0, ASSETS);
-        var holdings = new SqlLoaderResult(2, HOLDINGS);
-        when(handler.ingest(ASSETS, CONTROLS.resolve("ASSETS.ctl"))).thenReturn(assets);
-        when(handler.ingest(HOLDINGS, CONTROLS.resolve("HOLDINGS.ctl"))).thenReturn(holdings);
+    void pollsNewFilesInOrderAndSkipsHoldingsAfterAssetFailure() throws Exception {
+        var service = new UpstreamFeedService(handler, controls);
+        var properties = new Properties();
+        properties.setProperty("ingestion.feed-directory", inbox.toString());
+        properties.setProperty("ingestion.poll-ms", "100");
+        when(handler.ingest(any(), any())).thenAnswer(call -> {
+            assertTrue(Thread.currentThread().isDaemon());
+            Path file = call.getArgument(0);
+            return new SqlLoaderResult(file.getFileName().toString().startsWith("second") ? 2 : 0, file);
+        });
 
-        assertEquals(List.of(assets, holdings), service.ingest().join());
+        try (var camel = new DefaultCamelContext()) {
+            camel.getPropertiesComponent().setInitialProperties(properties);
+            camel.addRoutes(new UpstreamFeedRoute(service));
+            Files.writeString(inbox.resolve("first_HOLDINGS.csv"), "holding");
+            Files.writeString(inbox.resolve("first_ASSETS.csv"), "bond");
+            Files.writeString(inbox.resolve("other.txt"), "ignored");
+            camel.start();
+            await().atMost(15, TimeUnit.SECONDS).until(() -> Files.exists(inbox.resolve(".done/first_HOLDINGS.csv")));
+
+            Files.writeString(inbox.resolve("second_ASSETS.csv"), "bond");
+            Files.writeString(inbox.resolve("second_HOLDINGS.csv"), "holding");
+            await().atMost(15, TimeUnit.SECONDS).until(() -> Files.exists(inbox.resolve(".failed/second_HOLDINGS.csv")));
+
+            var order = inOrder(handler);
+            order.verify(handler).ingest(inbox.resolve("first_ASSETS.csv"), controls.resolve("ASSETS.ctl"));
+            order.verify(handler).ingest(inbox.resolve("first_HOLDINGS.csv"), controls.resolve("HOLDINGS.ctl"));
+            order.verify(handler).ingest(inbox.resolve("second_ASSETS.csv"), controls.resolve("ASSETS.ctl"));
+            verifyNoMoreInteractions(handler);
+            assertTrue(Files.exists(inbox.resolve("other.txt")));
+        } finally {
+            service.stop();
+        }
     }
 
     @Test
-    void skipsHoldingsOnNonzeroAssetExit() {
-        var assets = new SqlLoaderResult(1, ASSETS);
-        when(handler.ingest(ASSETS, CONTROLS.resolve("ASSETS.ctl"))).thenReturn(assets);
-
-        assertEquals(List.of(assets), service.ingest().join());
-        verify(handler).ingest(ASSETS, CONTROLS.resolve("ASSETS.ctl"));
-        verifyNoMoreInteractions(handler);
+    void returnsTheCompletedResultInTheCallingScope() {
+        var service = new UpstreamFeedService(handler, controls);
+        Path file = inbox.resolve("new batch_ASSETS.csv");
+        var expected = new SqlLoaderResult(2, file);
+        when(handler.ingest(file, controls.resolve("ASSETS.ctl"))).thenReturn(expected);
+        try {
+            assertEquals(expected, service.ingest(file));
+        } finally {
+            service.stop();
+        }
     }
 }
