@@ -3,32 +3,40 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.0.xsd">
 
-    <changeSet id="create-cash-balance-1" author="dzmitry.kapachou">
-        <createTable tableName="cash_balance">
-            <column name="as_of_date" type="DATE">
+    <changeSet id="create-assets-and-holdings" author="dzmitry.kapachou">
+        <createTable tableName="assets">
+            <column name="id" type="NUMBER(18)">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="issuer" type="VARCHAR2(100 CHAR)">
                 <constraints nullable="false"/>
             </column>
-            <column name="account_id" type="VARCHAR2(32)">
+            <column name="coupon_rate" type="NUMBER(7,4)"/>
+            <column name="maturity_date" type="DATE"/>
+            <column name="currency_code" type="VARCHAR2(3)"/>
+        </createTable>
+
+        <createTable tableName="holdings">
+            <column name="full_name" type="VARCHAR2(100 CHAR)">
                 <constraints nullable="false"/>
             </column>
-            <column name="currency_code" type="VARCHAR2(3)">
+            <column name="portfolio_id" type="NUMBER(18)">
                 <constraints nullable="false"/>
             </column>
-            <column name="balance_amount" type="NUMBER(19,2)">
+            <column name="quantity" type="NUMBER(18)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="price" type="NUMBER(19,4)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_id" type="NUMBER(18)">
                 <constraints nullable="false"/>
             </column>
         </createTable>
-        <addPrimaryKey tableName="cash_balance" constraintName="pk_cash_balance"
-                       columnNames="as_of_date,account_id,currency_code"/>
-    </changeSet>
-
-    <changeSet id="cash-balance-account-details-2" author="dzmitry.kapachou">
-        <addColumn tableName="cash_balance">
-            <column name="full_name" type="VARCHAR2(150 CHAR)"/>
-            <column name="bank_name" type="VARCHAR2(100 CHAR)"/>
-            <column name="branch_code" type="VARCHAR2(12)"/>
-            <column name="account_type" type="VARCHAR2(20)"/>
-        </addColumn>
+        <addPrimaryKey tableName="holdings" columnNames="portfolio_id,asset_id" constraintName="pk_holdings"/>
+        <addForeignKeyConstraint constraintName="fk_holdings_asset"
+                                 baseTableName="holdings" baseColumnNames="asset_id"
+                                 referencedTableName="assets" referencedColumnNames="id"/>
     </changeSet>
 
 </databaseChangeLog>

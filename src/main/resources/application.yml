@@ -8,6 +8,3 @@ spring:
 
 ingestion:
   sqlldr: ${SQLLDR_EXECUTABLE:sqlldr}
-  control-directory: data/upstream/control
-  output-directory: target/sqlldr
-  timeout: 5m
