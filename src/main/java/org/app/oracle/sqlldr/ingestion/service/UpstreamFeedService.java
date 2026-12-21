@@ -16,53 +16,52 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.Optional;
+import java.util.concurrent.*;
 import java.util.function.BiConsumer;
 
 @Service
 public class UpstreamFeedService {
 
+    private static final Logger log = LoggerFactory.getLogger(UpstreamFeedService.class);
+
     public static final String FILE_NAME = "fileName";
     public static final String TYPE = "type";
     public static final String DATE = "date";
 
-    private static final Logger log = LoggerFactory.getLogger(UpstreamFeedService.class);
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().name("oracle-sqlldr-pool-processor").daemon(true).factory());
+            Thread.ofPlatform()
+                    .name("oracle-sqlldr-pool-processor")
+                    .daemon(true)
+                    .factory());
+
     private final IngestionDataFlowHandler handler;
+
     private final Path feeds;
     private final Duration timeout;
-    private final Map<String, BiConsumer<Path, LocalDate>> loaders;
+    private final Map<String, BiConsumer<Path, LocalDate>> typeFeedResolver;
 
     public UpstreamFeedService(IngestionDataFlowHandler handler,
                                @Value("${ingestion.feed-directory}") Path feeds,
-                               @Value("${ingestion.oracle-ctl-directory}") Path controls,
+                               @Value("${ingestion.oracle-ctl-directory}") Path sourceCtlSchema,
                                @Value("${ingestion.timeout}") Duration timeout) {
         this.handler = handler;
         this.feeds = feeds;
         this.timeout = timeout;
-        this.loaders = Map.of(
-                "assets", (file, date) -> load(file, controls.resolve("ASSETS.ctl")),
+        this.typeFeedResolver = Map.of(
+                "assets", (file, date) -> load(file, sourceCtlSchema.resolve("ASSETS.ctl")),
                 "holdings", (file, date) -> {
                     requireAssetsReady(date);
-                    load(file, controls.resolve("HOLDINGS.ctl"));
+                    load(file, sourceCtlSchema.resolve("HOLDINGS.ctl"));
                 });
     }
 
     public void ingest(@Header(FILE_NAME) String fileName,
                        @Header(TYPE) String type,
                        @Header(DATE) LocalDate date) {
-        var loader = loaders.get(type);
-        if (loader == null) {
-            throw new IllegalArgumentException("Unsupported feed type: " + type);
-        }
+        var loader = Optional.of(typeFeedResolver.get(type))
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported feed type: " + type));
+
         Path sourceFile = feeds.resolve(fileName);
         // FutureTask can interrupt waitFor(). The outer future completes only after process cleanup.
         var load = new FutureTask<Void>(() -> loader.accept(sourceFile, date), null);

@@ -37,7 +37,8 @@ public class IngestionDataFlowHandler {
     private record SqlLoader(String userId, Path controlFile, Path sourceFile) {
 
         private List<String> command() {
-            return List.of("sqlldr",
+            return List.of(
+                    "sqlldr",
                     "userid=" + userId,
                     "control=" + controlFile,
                     "data=" + sourceFile);
@@ -48,8 +49,6 @@ public class IngestionDataFlowHandler {
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD);
             builder.environment().remove("ORACLE_PASSWORD");
             builder.environment().remove("SPRING_DATASOURCE_PASSWORD");
-            builder.environment().put("NLS_LANG", "AMERICAN_AMERICA.AL32UTF8");
-
             Process process = builder.start();
             try {
                 sendPassword(process, password);

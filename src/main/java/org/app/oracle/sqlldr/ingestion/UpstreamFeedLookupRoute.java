@@ -14,16 +14,14 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class UpstreamFeedLookupRoute extends RouteBuilder {
 
-    // Camel's file include filter is case-insensitive by default.
-    private static final Pattern FEED_NAME = Pattern.compile("(?-i)([0-9]{8})_(assets|holdings)[.]csv");
-
+    private static final Pattern FEED_NAME_PATTERN = Pattern.compile("(?-i)([0-9]{8})_(assets|holdings)[.]csv");
     private final UpstreamFeedService upstreamFeedService;
 
     @Override
     public void configure() {
         from("file:{{ingestion.feed-directory}}"
                 + "?initialDelay={{ingestion.poll-ms}}&delay={{ingestion.poll-ms}}"
-                + "&include=RAW(" + FEED_NAME.pattern() + ")"
+                + "&include=RAW(" + FEED_NAME_PATTERN.pattern() + ")"
                 + "&useFixedDelay=false&sortBy=file:name&synchronous=true&readLock=changed"
                 + "&move=.processed&moveFailed=.failed")
                 .routeId("upstream-feed-lookup")
@@ -34,7 +32,7 @@ public class UpstreamFeedLookupRoute extends RouteBuilder {
     private void setFeedHeaders(Exchange exchange) {
         var message = exchange.getMessage();
         String fileName = message.getHeader(Exchange.FILE_NAME_ONLY, String.class);
-        var match = FEED_NAME.matcher(fileName);
+        var match = FEED_NAME_PATTERN.matcher(fileName);
         if (!match.matches()) {
             throw new IllegalArgumentException("Invalid feed filename: " + fileName);
         }
