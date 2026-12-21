@@ -11,7 +11,6 @@ camel:
     main-run-controller: true
 
 ingestion:
-  sqlldr: ${SQLLDR_EXECUTABLE:sqlldr}
   feed-directory: ${FEED_DIRECTORY:data/upstream/feeds}
-  control-directory: ${CONTROL_DIRECTORY:data/upstream/control}
+  oraclce-ctl-directory: ${CONTROL_DIRECTORY:data/upstream/oracle-ctl-scripts}
   poll-ms: 60000

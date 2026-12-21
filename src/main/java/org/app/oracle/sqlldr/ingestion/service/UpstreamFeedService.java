@@ -1,6 +1,5 @@
 package org.app.oracle.sqlldr.ingestion.service;
 
-import org.app.oracle.sqlldr.ingestion.data.SqlLoaderResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
@@ -21,14 +20,18 @@ public class UpstreamFeedService {
     private final IngestionDataFlowHandler handler;
     private final Path controls;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().name("sqlldr").daemon(true).factory());
+            Thread.ofPlatform()
+                    .name("oracle-sqllder-pool-processor")
+                    .daemon(true)
+                    .factory());
 
-    public UpstreamFeedService(IngestionDataFlowHandler handler, @Value("${ingestion.control-directory}") Path controls) {
+    public UpstreamFeedService(IngestionDataFlowHandler handler,
+                               @Value("${ingestion.control-directory}") Path controls) {
         this.handler = handler;
         this.controls = controls;
     }
 
-    public SqlLoaderResult ingest(Path sourceFile) {
+    public void ingest(Path sourceFile) {
         String name = sourceFile.getFileName().toString();
         int start = name.lastIndexOf('_') + 1;
         String type = name.substring(start, name.lastIndexOf('.')).toUpperCase(Locale.ROOT);
@@ -40,7 +43,8 @@ public class UpstreamFeedService {
             }
         }
         Path controlFile = controls.resolve(type + ".ctl");
-        return CompletableFuture.supplyAsync(() -> handler.ingest(sourceFile, controlFile), worker).join();
+        CompletableFuture.supplyAsync(() -> handler.ingest(sourceFile, controlFile), worker)
+                .join();
     }
 
     @Order(Ordered.HIGHEST_PRECEDENCE)

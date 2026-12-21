@@ -1,5 +1,6 @@
 package org.app.oracle.sqlldr.ingestion.service;
 
+import org.apache.commons.lang3.tuple.Pair;
 import org.app.oracle.sqlldr.ingestion.data.SqlLoaderResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
@@ -15,20 +16,18 @@ import java.util.List;
 @Component
 public class IngestionDataFlowHandler {
 
-    private final String executable;
     private final String userId;
     private final String password;
 
-    public IngestionDataFlowHandler(@Value("${ingestion.sqlldr}") String executable, DataSourceProperties database) {
-        this.executable = executable;
+    public IngestionDataFlowHandler(DataSourceProperties database) {
         this.userId = database.getUsername() + "@" + database.getUrl().replace("jdbc:oracle:thin:@", "");
         this.password = database.getPassword();
     }
 
-    public SqlLoaderResult ingest(Path sourceFile, Path controlFile) {
-        var loader = new SqlLoader(executable, userId, controlFile, sourceFile);
+    public Pair<Integer, Path> ingest(Path sourceFile, Path controlFile) {
+        var loader = new SqlLoader(userId, controlFile, sourceFile);
         try {
-            return new SqlLoaderResult(loader.execute(password), sourceFile);
+            return Pair.of(loader.execute(password), sourceFile.getFileName());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {
@@ -37,26 +36,26 @@ public class IngestionDataFlowHandler {
         }
     }
 
-    private record SqlLoader(String executable, String userId, Path controlFile, Path sourceFile) {
+    private record SqlLoader(String userId, Path controlFile, Path sourceFile) {
 
         private List<String> command() {
-            return List.of(executable,
+            return List.of("sqlldr",
                     "userid=" + userId,
                     "control=" + controlFile,
                     "data=" + sourceFile);
         }
 
         private int execute(String password) throws IOException, InterruptedException {
-            var builder = new ProcessBuilder(command());
-            builder.environment().remove("ORACLE_PASSWORD");
-            builder.environment().remove("SPRING_DATASOURCE_PASSWORD");
-            builder.environment().put("NLS_LANG", "AMERICAN_AMERICA.AL32UTF8");
-            builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+           var builder = new ProcessBuilder(command());
+           builder.redirectErrorStream(true)
+                   .redirectOutput(ProcessBuilder.Redirect.DISCARD);
 
             var process = builder.start();
             try {
                 try (var input = new PrintWriter(process.getOutputStream(), true, StandardCharsets.UTF_8)) {
+
                     input.println(password);
+
                 }
                 return process.waitFor();
             } finally {
