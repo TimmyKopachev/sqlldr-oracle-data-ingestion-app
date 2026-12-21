@@ -12,5 +12,6 @@ camel:
 
 ingestion:
   feed-directory: ${FEED_DIRECTORY:data/upstream/feeds}
-  oraclce-ctl-directory: ${CONTROL_DIRECTORY:data/upstream/oracle-ctl-scripts}
+  oracle-ctl-directory: ${CONTROL_DIRECTORY:data/upstream/oracle-ctl-scripts}
   poll-ms: 60000
+  timeout: ${INGESTION_TIMEOUT:5m}

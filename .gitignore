@@ -25,6 +25,6 @@ replay_pid*
 
 /target/
 
-/data/upstream/feeds/.done/
+/data/upstream/feeds/.processed/
 /data/upstream/feeds/.failed/
 *.camelLock

@@ -1,28 +1,30 @@
 package org.app.oracle.sqlldr.ingestion;
 
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import org.apache.camel.Exchange;
 import org.apache.camel.builder.RouteBuilder;
 import org.app.oracle.sqlldr.ingestion.service.UpstreamFeedService;
 import org.springframework.stereotype.Component;
 
+import java.nio.file.Path;
+
 @Component
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class UpstreamFeedLookupRoute extends RouteBuilder {
 
     private final UpstreamFeedService upstreamFeedService;
 
     @Override
     public void configure() {
-        // TODO
-        from("""
-                file:{{ingestion.feed-directory}}
-                    ?initialDelay={{ingestion.poll-ms}}&delay={{ingestion.poll-ms}}"
-                    ?&move=.processed&moveFailed=.failed
-                """)
-                .autoStartup(true)
-                .routeDescription("Upstream Feed Router to ingest files from folder by timer lookup process")
-                .setHeader("fileName", simple("${file:name}"))
-                .to("bean:upstreamFeedService?method=ingest(${header.myHeader})");
-
+        from("file:{{ingestion.feed-directory}}"
+                + "?initialDelay={{ingestion.poll-ms}}&delay={{ingestion.poll-ms}}"
+                + "&include=RAW(" + UpstreamFeedService.FEED_NAME.pattern() + ")"
+                + "&useFixedDelay=false&sortBy=file:name&synchronous=true&readLock=changed"
+                + "&move=.processed&moveFailed=.failed")
+                .routeId("upstream-feed-lookup")
+                .process(exchange -> {
+                    String path = exchange.getMessage().getHeader(Exchange.FILE_PATH, String.class);
+                    upstreamFeedService.ingest(Path.of(path));
+                });
     }
 }
